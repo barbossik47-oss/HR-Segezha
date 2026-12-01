@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HR Аналитика: Анонимный ввод</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root {
+            --primary: #2980b9;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --bg: #f4f7f6;
+        }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1300px; margin: 0 auto; background: #fff; padding: 20px 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        
+        .header-actions { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #ecf0f1; margin-bottom: 20px; padding-bottom: 15px; flex-wrap: wrap; gap: 15px; }
+        .tabs { display: flex; }
+        .tab-btn { background: none; border: none; padding: 10px 20px; font-size: 16px; font-weight: bold; color: #7f8c8d; cursor: pointer; transition: 0.3s; border-bottom: 3px solid transparent; }
+        .tab-btn:hover { color: var(--primary); }
+        .tab-btn.active { color: var(--primary); border-bottom: 3px solid var(--primary); }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; font-size: 15px; font-weight: bold; cursor: pointer; transition: 0.2s; color: white; display: inline-flex; align-items: center; gap: 8px; }
+        .btn-submit { background: var(--success); width: 100%; font-size: 18px; justify-content: center; margin-top: 20px; }
+        .btn-submit:hover { background: #219150; }
+        .btn-delete { background: var(--danger); padding: 8px 15px; font-size: 13px; }
+        
+        /* Стили для формы */
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-weight: bold; margin-bottom: 5px; font-size: 14px; }
+        .form-control { padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 15px; }
+        fieldset { border: 1px solid #dcdde1; border-radius: 8px; padding: 15px; margin-bottom: 15px; }
+        legend { font-weight: bold; color: var(--primary); padding: 0 10px; }
+        .option { display: flex; align-items: center; margin-bottom: 8px; cursor: pointer; font-size: 14px; }
+        .option input { margin-right: 10px; transform: scale(1.2); cursor: pointer; }
+        .cat-title { font-weight: bold; margin-top: 10px; color: #555; font-size: 13px; }
+        .scale-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px dashed #eee; padding-bottom: 10px; font-size: 14px;}
+        .scale-row span { flex: 1; }
+        .scale-options label { margin-left: 15px; cursor: pointer; font-weight: bold; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+        th, td { border: 1px solid #dcdde1; padding: 8px; text-align: left; vertical-align: top; }
+        th { background: #ecf0f1; position: sticky; top: 0; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .chart-card { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); min-width: 0; }
+        .chart-card h3 { margin-top: 0; font-size: 16px; text-align: center; color: #444; }
+        .chart-container { position: relative; height: 280px; width: 100%; }
+        
+        .empty-state { text-align: center; padding: 40px; color: #7f8c8d; }
+        
+        .top-panel { display: flex; align-items: center; justify-content: space-between; background: #fdfefe; padding: 15px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 15px; }
+
+        /* На узких экранах — одна колонка */
+        @media (max-width: 900px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            .chart-card[style*="span 2"] { grid-column: span 1 !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-actions">
+        <h1 style="margin: 0; color: #2c3e50;">HR Аналитика (Анонимно)</h1>
+        
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('input')">📝 Ввод с бумаги</button>
+            <button class="tab-btn" onclick="switchTab('database')">🗄️ База данных</button>
+            <button class="tab-btn" onclick="switchTab('analytics')">📊 Статистика</button>
+        </div>
+    </div>
+
+    <!-- ВКЛАДКА 1: РУЧНОЙ ВВОД -->
+    <div id="tab-input" class="tab-content active">
+        <div style="background: #e8f8f5; padding: 10px 15px; border-left: 4px solid #27ae60; margin-bottom: 20px; border-radius: 4px;">
+            <strong>Режим анонимности:</strong> Не вводите ФИО сотрудников. Достаточно указать возраст и пол для общей статистики.
+        </div>
+
+        <form id="manualForm" onsubmit="submitManualForm(event)">
+            
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Возраст (18–35 лет)</label>
+                    <input type="number" id="inpAge" class="form-control" placeholder="Например: 25" required min="18" max="35">
+                </div>
+                <div class="form-group">
+                    <label>Пол</label>
+                    <select id="inpGender" class="form-control" required>
+                        <option value="">Выберите...</option>
+                        <option value="М">Мужской</option>
+                        <option value="Ж">Женский</option>
+                    </select>
+                </div>
+            </div>
+
+            <fieldset>
+                <legend>1. Планируете ли вы работать на нашем предприятии в ближайшие 3–5 лет?</legend>
+                <label class="option"><input type="radio" name="q1" value="Да, точно планирую остаться" required> Да, точно планирую остаться</label>
+                <label class="option"><input type="radio" name="q1" value="Скорее да, если не возникнет непредвиденных обстоятельств"> Скорее да, если не возникнет непредвиденных обстоятельств</label>
+                <label class="option"><input type="radio" name="q1" value="Пока не решил(а), смотрю по ситуации"> Пока не решил(а), смотрю по ситуации</label>
+                <label class="option"><input type="radio" name="q1" value="Скорее нет, присматриваю другие варианты"> Скорее нет, присматриваю другие варианты</label>
+                <label class="option"><input type="radio" name="q1" value="Точно планирую уволиться в ближайший год"> Точно планирую уволиться в ближайший год</label>
+            </fieldset>
+
+            <fieldset>
+                <legend>2. Что привлекает в трудоустройстве в другом месте? (до 2 вариантов)</legend>
+                <label class="option"><input type="checkbox" name="q2" value="Более высокий уровень зарплаты" onchange="limitCheck(this, 2)"> Более высокий уровень зарплаты</label>
+                <label class="option"><input type="checkbox" name="q2" value="Больше возможностей для карьерного роста" onchange="limitCheck(this, 2)"> Больше возможностей для карьерного роста</label>
+                <label class="option"><input type="checkbox" name="q2" value="Более современные и комфортные условия труда" onchange="limitCheck(this, 2)"> Более современные и комфортные условия труда</label>
+                <label class="option"><input type="checkbox" name="q2" value="Развитая городская среда, досуг" onchange="limitCheck(this, 2)"> Развитая городская среда, досуг</label>
+                <label class="option"><input type="checkbox" name="q2" value="Ничего не привлекает" onchange="limitCheck(this, 2)"> Ничего не привлекает</label>
+                <div class="option"><input type="checkbox" name="q2" value="Другое" onchange="limitCheck(this, 2)"> Другое: <input type="text" name="q2_other" style="margin-left: 10px; padding: 4px;"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>3. Главные плюсы работы в нашем городе (до 3 вариантов)</legend>
+                <label class="option"><input type="checkbox" name="q3" value="Экономия времени и денег на дорогу" onchange="limitCheck(this, 3)"> Экономия времени и денег на дорогу</label>
+                <label class="option"><input type="checkbox" name="q3" value="Близость к семье, родителям, друзьям, близость к дому" onchange="limitCheck(this, 3)"> Близость к семье, родителям, друзьям, близость к дому</label>
+                <label class="option"><input type="checkbox" name="q3" value="Спокойный ритм жизни, хорошая экология" onchange="limitCheck(this, 3)"> Спокойный ритм жизни, хорошая экология</label>
+                <label class="option"><input type="checkbox" name="q3" value="Доступность детских садов, школ, детских кружков, низкая цена" onchange="limitCheck(this, 3)"> Доступность детских садов, школ, детских кружков, низкая цена</label>
+                <div class="option"><input type="checkbox" name="q3" value="Свой вариант" onchange="limitCheck(this, 3)"> Свой вариант: <input type="text" name="q3_other" style="margin-left: 10px; padding: 4px;"></div>
+            </fieldset>
+
+            <fieldset>
+                <legend>4. Какие меры поддержки важны? (до 4 вариантов)</legend>
+                <div class="cat-title">Финансы и жилье:</div>
+                <label class="option"><input type="checkbox" name="q4" value="Индексация зарплаты + доплата за стаж" onchange="limitCheck(this, 4)"> Индексация зарплаты + доплата за стаж</label>
+                <label class="option"><input type="checkbox" name="q4" value="Компенсация аренды жилья / ипотека с погашением % за счет предприятия" onchange="limitCheck(this, 4)"> Компенсация аренды жилья / ипотека с погашением % за счет предприятия</label>
+                <label class="option"><input type="checkbox" name="q4" value="Беспроцентная ссуда на крупные покупки, ремонт" onchange="limitCheck(this, 4)"> Беспроцентная ссуда на крупные покупки, ремонт</label>
+                
+                <div class="cat-title">Карьера и обучение:</div>
+                <label class="option"><input type="checkbox" name="q4" value="Понятная система повышения разряда" onchange="limitCheck(this, 4)"> Понятная система повышения разряда</label>
+                <label class="option"><input type="checkbox" name="q4" value="Оплата обучения (курсы, смежная профессия)" onchange="limitCheck(this, 4)"> Оплата обучения (курсы, смежная профессия)</label>
+                <label class="option"><input type="checkbox" name="q4" value="Заочное обучение в ВУЗ за счет предприятия" onchange="limitCheck(this, 4)"> Заочное обучение в ВУЗ за счет предприятия</label>
+                <label class="option"><input type="checkbox" name="q4" value="Кадровый резерв" onchange="limitCheck(this, 4)"> Кадровый резерв</label>
+
+                <div class="cat-title">Соцпакет и семья:</div>
+                <label class="option"><input type="checkbox" name="q4" value="ДМС (включая стоматологию)" onchange="limitCheck(this, 4)"> ДМС (включая стоматологию)</label>
+                <label class="option"><input type="checkbox" name="q4" value="Оплата путевок в лагеря, подарки к праздникам для детей" onchange="limitCheck(this, 4)"> Оплата путевок в лагеря, подарки к праздникам для детей</label>
+                <label class="option"><input type="checkbox" name="q4" value="Бесплатное / льготное питание или компенсация расходов" onchange="limitCheck(this, 4)"> Бесплатное / льготное питание или компенсация расходов</label>
+                <label class="option"><input type="checkbox" name="q4" value="Санаторно-курортное лечение" onchange="limitCheck(this, 4)"> Санаторно-курортное лечение</label>
+
+                <div class="cat-title">Досуг и спорт:</div>
+                <label class="option"><input type="checkbox" name="q4" value="Оплата спортзала / бассейна" onchange="limitCheck(this, 4)"> Оплата спортзала / бассейна</label>
+                <label class="option"><input type="checkbox" name="q4" value="Корпоративные мероприятия, выезды, турслеты" onchange="limitCheck(this, 4)"> Корпоративные мероприятия, выезды, турслеты</label>
+            </fieldset>
+
+            <fieldset>
+                <legend>5. Оцените стороны работы (1 - плохо, 5 - отлично)</legend>
+                <div class="scale-row"><span>Уровень заработной платы</span><div class="scale-options">
+                    <label><input type="radio" name="q5_1" value="1" required> 1</label>
+                    <label><input type="radio" name="q5_1" value="2"> 2</label>
+                    <label><input type="radio" name="q5_1" value="3"> 3</label>
+                    <label><input type="radio" name="q5_1" value="4"> 4</label>
+                    <label><input type="radio" name="q5_1" value="5"> 5</label>
+                </div></div>
+                <div class="scale-row"><span>График работы</span><div class="scale-options">
+                    <label><input type="radio" name="q5_2" value="1" required> 1</label>
+                    <label><input type="radio" name="q5_2" value="2"> 2</label>
+                    <label><input type="radio" name="q5_2" value="3"> 3</label>
+                    <label><input type="radio" name="q5_2" value="4"> 4</label>
+                    <label><input type="radio" name="q5_2" value="5"> 5</label>
+                </div></div>
+                <div class="scale-row"><span>Условия труда</span><div class="scale-options">
+                    <label><input type="radio" name="q5_3" value="1" required> 1</label>
+                    <label><input type="radio" name="q5_3" value="2"> 2</label>
+                    <label><input type="radio" name="q5_3" value="3"> 3</label>
+                    <label><input type="radio" name="q5_3" value="4"> 4</label>
+                    <label><input type="radio" name="q5_3" value="5"> 5</label>
+                </div></div>
+                <div class="scale-row"><span>Спецодежда и СИЗ</span><div class="scale-options">
+                    <label><input type="radio" name="q5_4" value="1" required> 1</label>
+                    <label><input type="radio" name="q5_4" value="2"> 2</label>
+                    <label><input type="radio" name="q5_4" value="3"> 3</label>
+                    <label><input type="radio" name="q5_4" value="4"> 4</label>
+                    <label><input type="radio" name="q5_4" value="5"> 5</label>
+                </div></div>
+                <div class="scale-row" style="border-bottom: none;"><span>Отношения в коллективе</span><div class="scale-options">
+                    <label><input type="radio" name="q5_5" value="1" required> 1</label>
+                    <label><input type="radio" name="q5_5" value="2"> 2</label>
+                    <label><input type="radio" name="q5_5" value="3"> 3</label>
+                    <label><input type="radio" name="q5_5" value="4"> 4</label>
+                    <label><input type="radio" name="q5_5" value="5"> 5</label>
+                </div></div>
+            </fieldset>
+
+            <button type="submit" class="btn btn-submit">Сохранить анкету в базу</button>
+        </form>
+    </div>
+
+    <!-- ВКЛАДКА 2: БАЗА ДАННЫХ -->
+    <div id="tab-database" class="tab-content">
+        <div class="top-panel">
+            <div>
+                <strong style="font-size: 18px;">Всего анкет: <span id="totalCount" style="color: var(--primary)">0</span></strong>
+            </div>
+            <button class="btn btn-delete" onclick="clearAllData()">🗑️ Очистить базу</button>
+        </div>
+
+        <div style="overflow-x: auto; max-height: 500px;">
+            <table id="dataTable">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Дата</th>
+                        <th>Возраст</th>
+                        <th>Пол</th>
+                        <th>1. Планы (3–5 лет)</th>
+                        <th>2. Привлекает в другом месте</th>
+                        <th>3. Плюсы работы в городе</th>
+                        <th>4. Меры поддержки</th>
+                        <th>Ср. балл Q5</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <tr><td colspan="10" class="empty-state">База данных пуста.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ВКЛАДКА 3: АНАЛИТИКА -->
+    <div id="tab-analytics" class="tab-content">
+        <div id="noDataMessage" class="empty-state" style="display: none;">
+            <h2>Пока нет данных для анализа</h2>
+            <p>Перейдите на вкладку «Ввод с бумаги», чтобы добавить анкеты.</p>
+        </div>
+
+        <div id="chartsWrapper" style="display: none;">
+            <div class="charts-grid">
+                <!-- 1. Возраст (на всю ширину — короткий бар-чарт) -->
+                <div class="chart-card" style="grid-column: span 2;">
+                    <h3>Возраст сотрудников (18–35)</h3>
+                    <div class="chart-container" style="height: 240px;"><canvas id="chartAge"></canvas></div>
+                </div>
+                <!-- 2. Планы на работу -->
+                <div class="chart-card" style="grid-column: span 2;">
+                    <h3>1. Планы на работу</h3>
+                    <div class="chart-container" style="height: 460px;"><canvas id="chartQ1"></canvas></div>
+                </div>
+                <!-- 3. Причины + Плюсы -->
+                <div class="chart-card">
+                    <h3>2. Причины смены работы</h3>
+                    <div class="chart-container" style="height: 400px;"><canvas id="chartQ2"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <h3>3. Плюсы работы в городе</h3>
+                    <div class="chart-container" style="height: 380px;"><canvas id="chartQ3"></canvas></div>
+                </div>
+                <!-- 4. Меры поддержки -->
+                <div class="chart-card" style="grid-column: span 2;">
+                    <h3>4. Меры поддержки</h3>
+                    <div class="chart-container" style="height: 560px;"><canvas id="chartQ4"></canvas></div>
+                </div>
+                <!-- 5. Оценки -->
+                <div class="chart-card" style="grid-column: span 2;">
+                    <h3>5. Средние оценки сторон работы (1-5)</h3>
+                    <div class="chart-container" style="height: 350px;"><canvas id="chartQ5"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ===== ЕДИНЫЕ СПИСКИ ВАРИАНТОВ (используются и в форме, и в БД, и в графиках) =====
+    const Q1_OPTIONS = [
+        'Да, точно планирую остаться',
+        'Скорее да, если не возникнет непредвиденных обстоятельств',
+        'Пока не решил(а), смотрю по ситуации',
+        'Скорее нет, присматриваю другие варианты',
+        'Точно планирую уволиться в ближайший год'
+    ];
+
+    const Q5_LABELS = [
+        'Уровень заработной платы',
+        'График работы',
+        'Условия труда',
+        'Спецодежда и СИЗ',
+        'Отношения в коллективе'
+    ];
+
+    const SEP = ' | ';
+
+    let surveyData = JSON.parse(localStorage.getItem('hr_survey_data')) || [];
+    let charts = {};
+
+    document.addEventListener('DOMContentLoaded', () => {
+        updateUI();
+    });
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+        
+        if(tabId === 'input') document.querySelectorAll('.tab-btn')[0].classList.add('active');
+        if(tabId === 'database') document.querySelectorAll('.tab-btn')[1].classList.add('active');
+        if(tabId === 'analytics') {
+            document.querySelectorAll('.tab-btn')[2].classList.add('active');
+            renderCharts();
+        }
+        document.getElementById('tab-' + tabId).classList.add('active');
+    }
+
+    function limitCheck(checkbox, maxAllowed) {
+        const groupName = checkbox.name;
+        const checked = document.querySelectorAll(`input[name="${groupName}"]:checked`);
+        if (checked.length > maxAllowed) {
+            checkbox.checked = false;
+            alert(`В этом вопросе можно выбрать не более ${maxAllowed} вариантов.`);
+        }
+    }
+
+    function submitManualForm(event) {
+        event.preventDefault();
+
+        const age = parseInt(document.getElementById('inpAge').value, 10);
+        if (isNaN(age) || age < 18 || age > 35) {
+            alert('Возраст должен быть от 18 до 35 лет.');
+            return;
+        }
+        
+        const getCheckedValues = (name) => {
+            let vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map(cb => cb.value);
+            let otherText = document.querySelector(`input[name="${name}_other"]`);
+            if (otherText && otherText.value.trim() !== '') {
+                const marker = name === 'q3' ? 'Свой вариант' : 'Другое';
+                const idx = vals.indexOf(marker);
+                if (idx !== -1) vals[idx] = otherText.value.trim();
+                else vals.push(otherText.value.trim());
+            }
+            return vals.length ? vals.join(SEP) : 'Нет';
+        };
+
+        const now = new Date();
+        const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+
+        const newEntry = {
+            id: Date.now(),
+            date: dateStr,
+            age: age,
+            gender: document.getElementById('inpGender').value,
+            q1: document.querySelector('input[name="q1"]:checked').value,
+            q2: getCheckedValues('q2'),
+            q3: getCheckedValues('q3'),
+            q4: getCheckedValues('q4'),
+            q5_1: document.querySelector('input[name="q5_1"]:checked').value,
+            q5_2: document.querySelector('input[name="q5_2"]:checked').value,
+            q5_3: document.querySelector('input[name="q5_3"]:checked').value,
+            q5_4: document.querySelector('input[name="q5_4"]:checked').value,
+            q5_5: document.querySelector('input[name="q5_5"]:checked').value,
+        };
+
+        let sum = 0; 
+        for(let i=1; i<=5; i++) sum += parseInt(newEntry[`q5_${i}`], 10);
+        newEntry.avgQ5 = (sum / 5).toFixed(1);
+
+        surveyData.push(newEntry);
+        saveData();
+        updateUI();
+        
+        event.target.reset();
+        alert('Анонимная анкета успешно добавлена в базу!');
+        switchTab('database');
+    }
+
+    function saveData() { localStorage.setItem('hr_survey_data', JSON.stringify(surveyData)); }
+
+    function updateUI() {
+        document.getElementById('totalCount').innerText = surveyData.length;
+        const tbody = document.getElementById('tableBody');
+        
+        if (surveyData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="10" class="empty-state">База данных пуста.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        [...surveyData].reverse().forEach((row, index) => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${surveyData.length - index}</td>
+                    <td>${row.date}</td>
+                    <td>${row.age}</td>
+                    <td>${row.gender || '-'}</td>
+                    <td>${row.q1}</td>
+                    <td>${row.q2}</td>
+                    <td>${row.q3}</td>
+                    <td>${row.q4}</td>
+                    <td><strong>${row.avgQ5}</strong></td>
+                    <td><button class="btn btn-delete" onclick="deleteRow(${row.id})">Удалить</button></td>
+                </tr>`;
+        });
+    }
+
+    function deleteRow(id) {
+        if(confirm('Удалить эту анкету?')) {
+            surveyData = surveyData.filter(item => item.id !== id);
+            saveData(); updateUI();
+            if(document.getElementById('tab-analytics').classList.contains('active')) renderCharts();
+        }
+    }
+
+    function clearAllData() {
+        if(confirm('ВНИМАНИЕ! Удалить ВСЕ анкеты? Восстановить их будет невозможно.')) {
+            surveyData = [];
+            saveData(); updateUI();
+            switchTab('input');
+        }
+    }
+
+    function aggregateAnswers(dataArray) {
+        const counts = {};
+        dataArray.forEach(str => {
+            if (!str || str === 'Нет') return;
+            str.split('|').forEach(word => {
+                const w = word.trim();
+                if (!w) return;
+                counts[w] = (counts[w] || 0) + 1;
+            });
+        });
+        const keys = Object.keys(counts);
+        return { labels: keys, data: keys.map(k => counts[k]) };
+    }
+
+    // Разбивка длинного текста на строки для подписей
+    function wrapText(text, maxLen) {
+        if (!text) return '';
+        const words = String(text).split(' ');
+        const lines = [];
+        let line = '';
+        for (const word of words) {
+            if (line && (line + ' ' + word).length > maxLen) {
+                lines.push(line);
+                line = word;
+            } else {
+                line = line ? line + ' ' + word : word;
+            }
+        }
+        if (line) lines.push(line);
+        return lines;
+    }
+
+    function getHorizontalBarOptions() {
+        return {
+            indexAxis: 'y',
+            maintainAspectRatio: false,
+            layout: { padding: { left: 5, right: 20, top: 5, bottom: 5 } },
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    ticks: {
+                        autoSkip: false,
+                        font: { size: 11 },
+                        padding: 6,
+                        callback: function(value) {
+                            return wrapText(this.getLabelForValue(value), 32);
+                        }
+                    }
+                },
+                x: { beginAtZero: true, ticks: { stepSize: 1 } }
+            }
+        };
+    }
+
+    function renderCharts() {
+        if(surveyData.length === 0) {
+            document.getElementById('noDataMessage').style.display = 'block';
+            document.getElementById('chartsWrapper').style.display = 'none';
+            return;
+        }
+        
+        document.getElementById('noDataMessage').style.display = 'none';
+        document.getElementById('chartsWrapper').style.display = 'block';
+
+        Object.values(charts).forEach(c => c.destroy());
+
+        // ========== ВОЗРАСТ ==========
+        const ageGroups = {'18-22': 0, '23-27': 0, '28-31': 0, '32-35': 0};
+        surveyData.forEach(r => {
+            let a = parseInt(r.age, 10);
+            if (isNaN(a)) return;
+            if (a <= 22) ageGroups['18-22']++;
+            else if (a <= 27) ageGroups['23-27']++;
+            else if (a <= 31) ageGroups['28-31']++;
+            else ageGroups['32-35']++;
+        });
+        charts.age = new Chart(document.getElementById('chartAge'), {
+            type: 'bar',
+            data: {
+                labels: Object.keys(ageGroups),
+                datasets: [{ label: 'Чел.', data: Object.values(ageGroups), backgroundColor: '#f39c12' }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+            }
+        });
+
+        // ========== 1. ПЛАНЫ НА РАБОТУ ==========
+        const q1Counts = Q1_OPTIONS.map(opt => surveyData.filter(r => r.q1 === opt).length);
+        charts.q1 = new Chart(document.getElementById('chartQ1'), {
+            type: 'pie',
+            data: {
+                labels: Q1_OPTIONS,
+                datasets: [{
+                    data: q1Counts,
+                    backgroundColor: ['#27ae60','#2ecc71','#f1c40f','#e67e22','#e74c3c']
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                layout: { padding: { top: 5, bottom: 5 } },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            boxWidth: 12,
+                            font: { size: 12 },
+                            padding: 8,
+                            callback: function(label) {
+                                return wrapText(label, 60);
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                const pct = total ? Math.round(ctx.parsed / total * 100) : 0;
+                                return `${ctx.parsed} чел. (${pct}%)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // ========== 2. ПРИЧИНЫ ==========
+        const aggQ2 = aggregateAnswers(surveyData.map(r => r.q2));
+        charts.q2 = new Chart(document.getElementById('chartQ2'), {
+            type: 'bar',
+            data: { labels: aggQ2.labels, datasets: [{ label: 'Голоса', data: aggQ2.data, backgroundColor: '#3498db' }] },
+            options: getHorizontalBarOptions()
+        });
+
+        // ========== 3. ПЛЮСЫ ==========
+        const aggQ3 = aggregateAnswers(surveyData.map(r => r.q3));
+        charts.q3 = new Chart(document.getElementById('chartQ3'), {
+            type: 'bar',
+            data: { labels: aggQ3.labels, datasets: [{ label: 'Голоса', data: aggQ3.data, backgroundColor: '#1abc9c' }] },
+            options: getHorizontalBarOptions()
+        });
+
+        // ========== 4. МЕРЫ ПОДДЕРЖКИ ==========
+        const aggQ4 = aggregateAnswers(surveyData.map(r => r.q4));
+        let combinedQ4 = aggQ4.labels.map((label, index) => ({ label, value: aggQ4.data[index] }));
+        combinedQ4.sort((a, b) => b.value - a.value);
+        combinedQ4 = combinedQ4.slice(0, 7);
+
+        charts.q4 = new Chart(document.getElementById('chartQ4'), {
+            type: 'bar',
+            data: { labels: combinedQ4.map(i => i.label), datasets: [{ label: 'Голоса', data: combinedQ4.map(i => i.value), backgroundColor: '#9b59b6' }] },
+            options: getHorizontalBarOptions()
+        });
+
+        // ========== 5. ОЦЕНКИ ==========
+        let sums = [0,0,0,0,0];
+        surveyData.forEach(r => { for(let i=1; i<=5; i++) sums[i-1] += parseInt(r[`q5_${i}`], 10) || 0; });
+        charts.q5 = new Chart(document.getElementById('chartQ5'), {
+            type: 'radar',
+            data: {
+                labels: Q5_LABELS,
+                datasets: [{
+                    label: 'Средний балл',
+                    data: sums.map(s => (s / surveyData.length).toFixed(1)),
+                    backgroundColor: 'rgba(46, 204, 113, 0.2)',
+                    borderColor: '#27ae60',
+                    pointBackgroundColor: '#27ae60'
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
