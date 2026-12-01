@@ -48,6 +48,7 @@
         .scale-row span { flex: 1; font-weight: 500; }
         .scale-options label { margin-left: 15px; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 4px; }
         
+        .table-wrapper { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
         th, td { border: 1px solid #dcdde1; padding: 8px; text-align: left; vertical-align: top; }
         th { background: #ecf0f1; position: sticky; top: 0; }
@@ -59,7 +60,7 @@
         .chart-container { position: relative; height: 280px; width: 100%; }
         
         .empty-state { text-align: center; padding: 40px; color: #7f8c8d; }
-        .top-panel { display: flex; align-items: center; justify-content: space-between; background: #fdfefe; padding: 15px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 15px; }
+        .top-panel { display: flex; align-items: center; justify-content: space-between; background: #fdfefe; padding: 15px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
 
         @media (max-width: 900px) {
             .form-grid, .charts-grid { grid-template-columns: 1fr; }
@@ -236,7 +237,7 @@
             </div>
         </div>
 
-        <div style="overflow-x: auto;">
+        <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
@@ -259,13 +260,12 @@
         </div>
     </div>
 
-    <!-- ВКЛАДКА 3: АНАЛИТИКА -->
+    <!-- ВКЛАДКА 3: СТАТИСТИКА -->
     <div id="tab-analytics" class="tab-content">
         <div class="empty-state">
             <h2>Пока нет данных для анализа</h2>
             <p>Перейдите на вкладку «Ввод с бумаги», чтобы добавить анкеты.</p>
         </div>
-
         <div class="charts-grid" style="display: none;">
             <div class="chart-card">
                 <h3>Возраст сотрудников (18–35)</h3>
@@ -296,7 +296,7 @@
 </div>
 
 <script>
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwcrqtdSwSMdf49sXWeZ218z7-ED1O9eX05zziU4-cSPwfV3WKQhIBsLrIWkewFPlWi/exec';
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwtkBasD5DfjCGu3vYY7CFHJP1ELnSKTMfrTqiLmjCHo7jYp5c9_Gc3LcefyHUhUvrV/exec';
 
 let surveysData = [];
 let charts = {};
@@ -329,12 +329,25 @@ function switchTab(tabName, btnElement) {
 async function loadDataFromGoogle() {
     try {
         const response = await fetch(GOOGLE_SCRIPT_URL);
-        surveysData = await response.json();
+        const data = await response.json();
+        surveysData = Array.isArray(data) ? data : [];
         renderTable();
         renderCharts();
     } catch (error) {
         console.error('Ошибка загрузки из Google Таблиц:', error);
     }
+}
+
+async function sendToGoogle(payload) {
+    await fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(payload)
+    });
+    await new Promise(resolve => setTimeout(resolve, 1500));
 }
 
 async function submitManualForm(e) {
@@ -375,10 +388,7 @@ async function submitManualForm(e) {
     };
 
     try {
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            body: JSON.stringify(payload)
-        });
+        await sendToGoogle(payload);
         alert('✅ Анкета успешно сохранена в Google Таблицу!');
         e.target.reset();
         await loadDataFromGoogle();
@@ -393,10 +403,7 @@ async function submitManualForm(e) {
 async function deleteRow(rowIndex) {
     if (!confirm('Удалить эту анкету из Google Таблицы?')) return;
     try {
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'delete', rowIndex: rowIndex })
-        });
+        await sendToGoogle({ action: 'delete', rowIndex: rowIndex });
         await loadDataFromGoogle();
     } catch (error) {
         alert('Ошибка удаления: ' + error.message);
@@ -406,10 +413,7 @@ async function deleteRow(rowIndex) {
 async function clearDatabase() {
     if (!confirm('Вы уверены, что хотите удалить ВСЕ анкеты из Google Таблицы?')) return;
     try {
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'clear' })
-        });
+        await sendToGoogle({ action: 'clear' });
         await loadDataFromGoogle();
     } catch (error) {
         alert('Ошибка очистки: ' + error.message);
@@ -428,17 +432,17 @@ function renderTable() {
     }
 
     tbody.innerHTML = surveysData.map((item, idx) => {
-        const avgQ5 = ((Number(item.q5_salary) + Number(item.q5_schedule) + Number(item.q5_conditions) + Number(item.q5_ppe) + Number(item.q5_team)) / 5).toFixed(1);
+        const avgQ5 = ((Number(item.q5_salary || 0) + Number(item.q5_schedule || 0) + Number(item.q5_conditions || 0) + Number(item.q5_ppe || 0) + Number(item.q5_team || 0)) / 5).toFixed(1);
         return `
             <tr>
                 <td>${idx + 1}</td>
                 <td>${item.date || ''}</td>
-                <td>${item.age}</td>
-                <td>${item.gender}</td>
-                <td>${item.q1}</td>
-                <td>${item.q2}</td>
-                <td>${item.q3}</td>
-                <td>${item.q4}</td>
+                <td>${item.age || ''}</td>
+                <td>${item.gender || ''}</td>
+                <td>${item.q1 || ''}</td>
+                <td>${item.q2 || ''}</td>
+                <td>${item.q3 || ''}</td>
+                <td>${item.q4 || ''}</td>
                 <td><strong>${avgQ5}</strong></td>
                 <td><button class="btn btn-delete" onclick="deleteRow(${item.rowIndex})">Удалить</button></td>
             </tr>
@@ -468,7 +472,9 @@ function renderCharts() {
             const vals = isMultiple ? String(row[key]).split('; ') : [String(row[key])];
             vals.forEach(v => {
                 const clean = v.split(':')[0].trim();
-                counts[clean] = (counts[clean] || 0) + 1;
+                if (clean) {
+                    counts[clean] = (counts[clean] || 0) + 1;
+                }
             });
         });
         return counts;
